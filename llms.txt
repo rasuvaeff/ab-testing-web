@@ -1,0 +1,72 @@
+# ab-testing-web
+
+PSR-15 side of `rasuvaeff/ab-testing`: subject cookie, sticky variants in a signed
+cookie, consent, targeting context, signed receipts. PHP 8.3+. No framework.
+
+Install:
+
+```
+composer require rasuvaeff/ab-testing-web
+```
+
+## Rules
+
+- Get everything from `Experiments::of($request)`; do not read the cookies yourself.
+- `assign()` records nothing; call `expose()` where the variant is shown. It records once per request.
+- Choose variants before the response leaves the middleware: a new visitor gets an id with that response or not at all.
+- No consent: a guest gets the fallback, `subjectId()` is `null`, `expose()` and `convert()` return `null`.
+- The middleware goes after authentication and routing when the providers use them.
+- Keys are at least 32 bytes. Rotate with `[$new, $old]`: the first signs, all are accepted.
+- `ReceiptCodec::decode()` returns `null` for a changed, foreign or old receipt: that is ordinary, not an error.
+- Amounts come from the order, never from the browser or the receipt.
+- Without HTTPS (local machine) pass `new CookieSettings(secure: false)`; otherwise every page meets a new visitor.
+- `UserIdProvider` returns an internal id, never an email or a phone.
+- `transferOnSignIn: true` needs a `UserIdProvider` and an `AssignmentCookie` or a `TransferableAssignmentStore` in the core.
+
+## API
+
+```php
+use Rasuvaeff\AbTesting\Event\ConversionValue;
+use Rasuvaeff\AbTesting\Web\AbTestingMiddleware;
+use Rasuvaeff\AbTesting\Web\AssignmentCookie;
+use Rasuvaeff\AbTesting\Web\CookieSettings;
+use Rasuvaeff\AbTesting\Web\Experiments;
+use Rasuvaeff\AbTesting\Web\ReceiptCodec;
+use Rasuvaeff\AbTesting\Web\SameSite;
+use Rasuvaeff\AbTesting\Web\ValueSigner;
+
+$signer = new ValueSigner([$key]);          // list of keys, the first one signs
+
+$middleware = new AbTestingMiddleware(
+    abTesting: $abTesting,                  // Rasuvaeff\AbTesting\AbTesting
+    assignmentCookie: new AssignmentCookie($signer, name: 'ab_variants'), // null: the store of the core, if any
+    cookies: new CookieSettings(secure: true, sameSite: SameSite::Lax, maxAge: 31_536_000, domain: null, path: '/'),
+    context: $contextProvider,              // ?ContextProvider
+    userId: $userIdProvider,                // ?UserIdProvider
+    consent: $consentPolicy,                // ?ConsentPolicy
+    transferOnSignIn: false,
+    subjectCookieName: 'ab_id',
+);
+
+$experiments = Experiments::of($request);   // LogicException without the middleware
+$assignment = $experiments->assign('checkout');        // UnknownExperimentException
+$assignment = $experiments->tryAssign('checkout');     // null instead
+$assignment->is('green');
+$exposure = $experiments->expose($assignment);         // ?ExposureEvent
+$experiments->convert($exposure ?? $assignment, 'signup');
+$experiments->subjectId();                             // ?string
+$experiments->context();                               // AssignmentContext
+
+$codec = new ReceiptCodec($signer, maxAge: 2_592_000); // seconds since the exposure
+$token = $codec->encode($exposure->receipt());         // safe in a form, a URL, a cookie
+$receipt = $codec->decode($token);                     // ?AssignmentReceipt
+$abTesting->convert($receipt, 'purchase', key: 'order-1', value: new ConversionValue(1999, 'EUR'), occurredAt: $paidAt);
+```
+
+Interfaces the application implements:
+
+```php
+interface ContextProvider { public function getContext(ServerRequestInterface $request): AssignmentContext; }
+interface UserIdProvider { public function getUserId(ServerRequestInterface $request): ?string; }
+interface ConsentPolicy { public function allowsCookies(ServerRequestInterface $request): bool; }
+```

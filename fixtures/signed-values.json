@@ -1,0 +1,42 @@
+{
+  "keys": {
+    "current": "key-one-key-one-key-one-key-one-",
+    "old": "key-old-key-old-key-old-key-old-key-old"
+  },
+  "receipt": {
+    "data": {
+      "a": "0f236977b38e5489",
+      "at": 1767225599999,
+      "e": "checkout",
+      "id": "0198f2c1-4d3a-7c9e-8b21-6f4a2d9e0c17",
+      "r": "assigned",
+      "s": "Пётр/7",
+      "src": "store",
+      "v": "b"
+    },
+    "signed": "eyJhIjoiMGYyMzY5NzdiMzhlNTQ4OSIsImF0IjoxNzY3MjI1NTk5OTk5LCJlIjoiY2hlY2tvdXQiLCJpZCI6IjAxOThmMmMxLTRkM2EtN2M5ZS04YjIxLTZmNGEyZDllMGMxNyIsInIiOiJhc3NpZ25lZCIsInMiOiLQn9GR0YLRgC83Iiwic3JjIjoic3RvcmUiLCJ2IjoiYiJ9.H5eUIwFk_vBv5ndL5UJZgAjfHTLLvOqbyJJ19G25gd4",
+    "signedWithOldKey": "eyJhIjoiMGYyMzY5NzdiMzhlNTQ4OSIsImF0IjoxNzY3MjI1NTk5OTk5LCJlIjoiY2hlY2tvdXQiLCJpZCI6IjAxOThmMmMxLTRkM2EtN2M5ZS04YjIxLTZmNGEyZDllMGMxNyIsInIiOiJhc3NpZ25lZCIsInMiOiLQn9GR0YLRgC83Iiwic3JjIjoic3RvcmUiLCJ2IjoiYiJ9.iCzZXJbgYP2eUrqTM8RdP2gpdfWY--2gKrhkdw6_LzI"
+  },
+  "cookie": {
+    "name": "ab_variants",
+    "subject": "Пётр/7",
+    "document": {
+      "s": "69f01ee240dcd649",
+      "x": [
+        [
+          "checkout",
+          "b",
+          "c7761e58969f7edd",
+          "0f236977b38e5489"
+        ],
+        [
+          "pricing",
+          "old",
+          "7b112973ea80f9b1",
+          "2ea855782045a341"
+        ]
+      ]
+    },
+    "signed": "eyJzIjoiNjlmMDFlZTI0MGRjZDY0OSIsIngiOltbImNoZWNrb3V0IiwiYiIsImM3NzYxZTU4OTY5ZjdlZGQiLCIwZjIzNjk3N2IzOGU1NDg5Il0sWyJwcmljaW5nIiwib2xkIiwiN2IxMTI5NzNlYTgwZjliMSIsIjJlYTg1NTc4MjA0NWEzNDEiXV19.eAjK732116aECLF8ZzjQv5Cx4eIzm8m-ObJrMpP46lw"
+  }
+}

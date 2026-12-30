@@ -25,6 +25,9 @@ final readonly class ReceiptCodec
 {
     private const string PURPOSE = 'ab-testing.receipt.v1';
 
+    /** Seconds the clocks of two servers may differ by. */
+    private const int CLOCK_SKEW = 300;
+
     private ClockInterface $clock;
 
     /**
@@ -55,8 +58,8 @@ final readonly class ReceiptCodec
     }
 
     /**
-     * Null when the text is not a receipt signed by one of the keys, or is too
-     * old. That is an ordinary answer, not an error: a visitor may come back to
+     * Null when the text is not a receipt signed by one of the keys, is too old,
+     * or is dated more than five minutes ahead of the clock. That is an ordinary answer, not an error: a visitor may come back to
      * an old page. Fall back to the current assignment or record nothing.
      *
      * A receipt that is accepted says what its subject saw, not who brought it.
@@ -79,6 +82,6 @@ final readonly class ReceiptCodec
 
         $age = $this->clock->now()->getTimestamp() - $receipt->exposedAt->getTimestamp();
 
-        return $age <= $this->maxAge ? $receipt : null;
+        return $age <= $this->maxAge && $age >= -self::CLOCK_SKEW ? $receipt : null;
     }
 }

@@ -124,6 +124,12 @@ then drawn again as the user and may see another variant; `transferOnSignIn`
 avoids that: the variants move to the user once, and the visitor id is removed, so
 the next person who signs in on the same browser inherits nothing.
 
+The promise covers the first sign-in. After signing out the browser gets a new visitor
+id and a new draw; at the next sign-in what the user already has stays, so the variant
+may differ from the one just seen as a guest. Every such visit is also one more
+participant in the report. Without `transferOnSignIn` the visitor id stays, and a
+person is at most two participants per browser: the guest and the user.
+
 `transferOnSignIn` needs a store that all requests share: give the core a
 `TransferableAssignmentStore`, such as one in a database, and no
 `AssignmentCookie`. A cookie cannot keep the variants of a user: it has room for
@@ -134,8 +140,10 @@ middleware throws when it is built.
 An assignment cookie belongs to one subject. Someone else who signs in is drawn
 on their own. With the cookie as the only storage a signed-in user therefore gets
 the draw of the user id at every sign-in: the same variant while the weights stay,
-and the cookie keeps it through a change of weights only as long as nobody else
-uses the browser.
+and the cookie keeps it through a change of weights only while the user stays signed
+in. One page seen signed out writes the cookie for the guest, and after a change of
+weights the next sign-in draws the user anew. When users sign in and out, keep the
+variants in a shared store.
 
 ### Consent
 
@@ -204,7 +212,11 @@ A page that asked about an experiment is personalised: its content depends on th
 variant, and the response may carry `Set-Cookie`. The middleware adds no cache
 headers. Keep such responses out of shared caches, a CDN or a reverse proxy, with
 `Cache-Control: private` or `no-store`. A page that asks for no experiment is left
-as it is.
+as it is, except for the removal of our cookies described in [Consent](#consent): a
+shared cache must not store a `Set-Cookie`.
+
+Asking is enough to get an id: an experiment that is switched off, or whose targeting
+does not match, makes the page personalised too.
 
 ### Long-running workers
 

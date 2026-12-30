@@ -70,7 +70,8 @@ final class ReceiptCodecTest
         yield 'the last second' => ['2026-01-01 00:00:59.999 UTC', true];
         yield 'one second later' => ['2026-01-01 00:01:00.000 UTC', false];
         yield 'years later' => ['2030-01-01 UTC', false];
-        yield 'a clock that is behind' => ['2025-12-31 23:59:00 UTC', true];
+        yield 'a clock that is behind' => ['2025-12-31 23:54:59 UTC', true];
+        yield 'from the future' => ['2025-12-31 23:54:58 UTC', false];
     }
 
     public function acceptsAReceiptForThirtyDaysByDefault(): void

@@ -7,5 +7,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-- First version: the middleware, the subject and assignment cookies, consent,
+- First version: the middleware, the signed subject and assignment cookies, consent,
   sign-in, targeting context, signed receipts.

@@ -41,6 +41,7 @@ $signer = new ValueSigner([$_ENV['AB_TESTING_KEY']]); // 32 bytes or more
 
 $middleware = new AbTestingMiddleware(
     abTesting: $abTesting, // from rasuvaeff/ab-testing
+    signer: $signer,
     assignmentCookie: new AssignmentCookie($signer),
 );
 
@@ -56,7 +57,9 @@ $experiments->expose($assignment);
 ```
 
 Run the middleware after what its providers need, such as authentication and
-routing. A page that asks for no experiment gets no id and no cookie.
+routing. A page that asks for no experiment gets no id and no cookie. The one
+exception is a visitor who did not allow cookies and still sends ours: they are
+removed, whatever the page (see [Consent](#consent)).
 
 ### `Experiments`
 
@@ -65,8 +68,8 @@ routing. A page that asks for no experiment gets no id and no cookie.
 | `Experiments::of($request)` | The object of this request. Throws `LogicException` without the middleware |
 | `assign($experiment, $forcedVariant, $context)` | The variant. Throws `UnknownExperimentException` |
 | `tryAssign(...)` | The same, or `null` when there is no such experiment |
-| `expose($assignment)` | Records the exposure, once per request. `null` when nothing was recorded |
-| `convert($source, $goal, $key, $value, $context, $occurredAt)` | Records a conversion |
+| `expose($assignment)` | Records the exposure, once per request. `null` when nothing was recorded: no subject, or no consent |
+| `convert($source, $goal, $key, $value, $context, $occurredAt)` | Records a conversion. `null` when nothing was recorded, as above |
 | `subjectId()` | The visitor or the user; `null` when there is nobody to remember |
 | `context()` | What targeting sees |
 
@@ -79,12 +82,13 @@ variant; nothing is recorded.
 | Parameter | Default | Meaning |
 |---|---|---|
 | `abTesting` | — | The core |
+| `signer` | — | `ValueSigner`: signs the cookie with the visitor id |
 | `assignmentCookie` | `null` | Keeps variants in place when the weights change. `null` uses the store of the core, when it has one |
 | `cookies` | `new CookieSettings()` | Attributes of both cookies |
 | `context` | `null` | `ContextProvider`: country, device, page for targeting |
 | `userId` | `null` | `UserIdProvider`: experiments follow the signed-in user |
 | `consent` | `null` | `ConsentPolicy`: may this visitor have cookies |
-| `transferOnSignIn` | `false` | A visitor who signs in keeps the variants seen as a guest |
+| `transferOnSignIn` | `false` | A visitor who signs in keeps the variants seen as a guest. Needs `userId` and a shared store in the core, see [A signed-in user](#a-signed-in-user) |
 | `subjectCookieName` | `ab_id` | Name of the cookie with the visitor id |
 
 ### Who takes part: country, device, page
@@ -120,20 +124,39 @@ then drawn again as the user and may see another variant; `transferOnSignIn`
 avoids that: the variants move to the user once, and the visitor id is removed, so
 the next person who signs in on the same browser inherits nothing.
 
+`transferOnSignIn` needs a store that all requests share: give the core a
+`TransferableAssignmentStore`, such as one in a database, and no
+`AssignmentCookie`. A cookie cannot keep the variants of a user: it has room for
+one subject, the next page seen as a guest overwrites it, and the next sign-in
+would give the user the variants of that guest. Without such a store the
+middleware throws when it is built.
+
 An assignment cookie belongs to one subject. Someone else who signs in is drawn
-on their own.
+on their own. With the cookie as the only storage a signed-in user therefore gets
+the draw of the user id at every sign-in: the same variant while the weights stay,
+and the cookie keeps it through a change of weights only as long as nobody else
+uses the browser.
 
 ### Consent
 
 `ConsentPolicy` answers whether the visitor allowed cookies. Without consent no
 cookie is read or written, those written earlier are removed, and a guest sees the
-fallback variant with nothing recorded. A signed-in user is known without cookies
+fallback variant with nothing recorded: `expose()` and `convert()` return `null`,
+also for a receipt that came with a form. A signed-in user is known without cookies
 and still takes part; return `null` from `UserIdProvider` if they should not.
+
+The removal is the one case where a page without experiments gets a `Set-Cookie`:
+it happens on any page behind the middleware that receives the cookies.
+
+`ConsentPolicy` is asked by `Experiments` only. A conversion recorded without a
+browser, by `AbTesting::convert()` in a worker, asks nobody: whether an order of a
+visitor who has withdrawn consent is still counted is for the application to
+decide.
 
 ### A goal in a later request
 
-Keep the receipt of the exposure with the order, or pass it through a form or a
-link. `ReceiptCodec` signs it, so a visitor cannot change the variant.
+Keep the receipt of the exposure with the order, or pass it through a form.
+`ReceiptCodec` signs it, so a visitor cannot change the variant.
 
 ```php
 use Rasuvaeff\AbTesting\Web\ReceiptCodec;
@@ -152,11 +175,19 @@ if ($receipt !== null) {
 
 Take the amount from the order, never from the browser.
 
+A receipt is a bearer token: whoever presents it converts for the subject inside
+it. Keep it in the order or in a form; put it into a link only when the link is
+private to the visitor, never into one people share, or every purchase made
+through that link counts for the visitor it was issued to. When a browser is
+present, `$receipt->subjectId` can be compared with `Experiments::subjectId()` to
+refuse a receipt of someone else. That is the application's choice: the same
+person on another device has another id.
+
 ### Cookies
 
 | Cookie | Holds | Written |
 |---|---|---|
-| `ab_id` | A random visitor id | With the first experiment a visitor meets |
+| `ab_id` | A random visitor id, signed | With the first experiment a visitor meets |
 | `ab_variants` | The variants of one subject, signed | When a variant is added or changes |
 
 `ab_variants` has room for about forty experiments with ordinary names and never
@@ -167,6 +198,14 @@ applies to both. They are always `HttpOnly`. On a local machine without HTTPS us
 `secure: false`: a browser drops a `Secure` cookie that comes over plain HTTP, and
 every page would meet a new visitor.
 
+### HTTP caching
+
+A page that asked about an experiment is personalised: its content depends on the
+variant, and the response may carry `Set-Cookie`. The middleware adds no cache
+headers. Keep such responses out of shared caches, a CDN or a reverse proxy, with
+`Cache-Control: private` or `no-store`. A page that asks for no experiment is left
+as it is.
+
 ### Long-running workers
 
 The middleware reads the experiments again for every request, so one that is
@@ -175,14 +214,18 @@ is too often.
 
 ## Security
 
-- Receipts and `ab_variants` are signed with HMAC-SHA256, not encrypted: anyone
-  who has one can read it. A value signed for one purpose is refused for another.
+- Receipts and both cookies are signed with HMAC-SHA256, not encrypted: anyone
+  who has one can read it. A value signed for one purpose is refused for another,
+  and a cookie is refused under another name.
 - Generate the key with `php -r 'echo bin2hex(random_bytes(32));'` and keep it out
   of the repository. To change it pass `[$new, $old]` and drop the old one after
   the lifetime of the cookies.
-- `ab_id` is taken from the browser only in the format the package itself issues.
-  A visitor can still delete it or copy someone else's: it identifies a browser
-  for statistics and proves nothing about a person.
+- `ab_id` is taken from the browser only with the signature: an id the client made
+  up, such as a user id or the id read from a receipt, is ignored, and the visitor
+  gets a new one. A visitor can still delete the cookie or copy it to another
+  browser: it identifies a browser for statistics and proves nothing about a
+  person.
+- A receipt is a bearer token, see [A goal in a later request](#a-goal-in-a-later-request).
 - The user id goes into the events. Use an internal id, never an email or a phone.
 
 ## Examples

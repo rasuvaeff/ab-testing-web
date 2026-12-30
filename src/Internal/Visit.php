@@ -23,8 +23,6 @@ use Rasuvaeff\AbTesting\Web\UserIdProvider;
  */
 final class Visit
 {
-    private const string ID_PATTERN = '/^[0-9a-f]{32}\z/';
-
     private ?bool $consent = null;
 
     private bool $identified = false;
@@ -36,20 +34,20 @@ final class Visit
     private ?CookieAssignmentStore $cookieStore = null;
 
     /** `Set-Cookie` header of the subject cookie, when it changes */
-    private ?string $subjectCookie = null;
+    private ?string $subjectHeader = null;
 
     private bool $closed = false;
 
     public function __construct(
         private readonly ServerRequestInterface $request,
         private readonly CookieSettings $cookies,
-        private readonly string $subjectCookieName,
+        private readonly SubjectCookie $subjectCookie,
         private readonly ?AssignmentCookie $assignmentCookie,
         private readonly ?AssignmentStore $sharedStore,
         private readonly ?ContextProvider $contextProvider,
         private readonly ?UserIdProvider $userIdProvider,
         private readonly ?ConsentPolicy $consentPolicy,
-        private readonly bool $transferOnSignIn,
+        private readonly ?TransferableAssignmentStore $transferTo,
     ) {}
 
     /**
@@ -79,15 +77,23 @@ final class Visit
         return $this->cookieStore ??= $this->assignmentCookie->open($this->cookie($this->assignmentCookie->name));
     }
 
+    public function hasConsent(): bool
+    {
+        return $this->consent ??= $this->consentPolicy?->allowsCookies($this->request) ?? true;
+    }
+
     /**
      * Ends the visit: whatever is asked after this can no longer reach the browser.
+     *
+     * Without consent the cookies the request brought are removed, and that is the
+     * one case where a page that asked for no experiment gets a `Set-Cookie`.
      *
      * @return array<int, string> `Set-Cookie` headers
      */
     public function close(): array
     {
         $this->closed = true;
-        $names = [$this->subjectCookieName, ...($this->assignmentCookie instanceof AssignmentCookie ? [$this->assignmentCookie->name] : [])];
+        $names = [$this->subjectCookie->name, ...($this->assignmentCookie instanceof AssignmentCookie ? [$this->assignmentCookie->name] : [])];
         $present = array_filter($names, fn(string $name): bool => $this->cookie($name) !== null);
 
         if ($present !== [] && !$this->hasConsent()) {
@@ -97,7 +103,7 @@ final class Visit
         $assignments = $this->cookieStore?->value();
 
         return array_filter([
-            $this->subjectCookie,
+            $this->subjectHeader,
             $assignments !== null && $this->assignmentCookie instanceof AssignmentCookie
                 ? $this->cookies->set($this->assignmentCookie->name, $assignments)
                 : null,
@@ -113,30 +119,26 @@ final class Visit
             return $visitorId ?? $this->issueVisitorId();
         }
 
-        if ($this->transferOnSignIn && $visitorId !== null) {
-            $store = $this->store();
-
-            if ($store instanceof TransferableAssignmentStore) {
-                $store->transfer($visitorId, $userId);
-            }
-
+        if ($this->transferTo instanceof TransferableAssignmentStore && $visitorId !== null) {
+            $this->transferTo->transfer($visitorId, $userId);
             // once: without the id nobody who signs in here later can take the
             // same assignments again
-            $this->subjectCookie = $this->cookies->remove($this->subjectCookieName);
+            $this->subjectHeader = $this->cookies->remove($this->subjectCookie->name);
         }
 
         return $userId;
     }
 
     /**
-     * Only an id of our own format: the cookie is under the control of the
-     * browser, and whatever is accepted here goes into the events.
+     * Only an id that was issued here: the cookie is under the control of the
+     * browser, and whatever is accepted here goes into the events and, on
+     * sign-in, takes the assignments of that id.
      */
     private function visitorId(): ?string
     {
-        $value = $this->cookie($this->subjectCookieName);
+        $value = $this->cookie($this->subjectCookie->name);
 
-        return $value !== null && preg_match(self::ID_PATTERN, $value) === 1 && $this->hasConsent() ? $value : null;
+        return $value !== null && $this->hasConsent() ? $this->subjectCookie->read($value) : null;
     }
 
     /**
@@ -151,14 +153,9 @@ final class Visit
         }
 
         $id = bin2hex(random_bytes(16));
-        $this->subjectCookie = $this->cookies->set($this->subjectCookieName, $id);
+        $this->subjectHeader = $this->cookies->set($this->subjectCookie->name, $this->subjectCookie->write($id));
 
         return $id;
-    }
-
-    private function hasConsent(): bool
-    {
-        return $this->consent ??= $this->consentPolicy?->allowsCookies($this->request) ?? true;
     }
 
     private function cookie(string $name): ?string

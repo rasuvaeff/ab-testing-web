@@ -38,5 +38,13 @@
       ]
     },
     "signed": "eyJzIjoiNjlmMDFlZTI0MGRjZDY0OSIsIngiOltbImNoZWNrb3V0IiwiYiIsImM3NzYxZTU4OTY5ZjdlZGQiLCIwZjIzNjk3N2IzOGU1NDg5Il0sWyJwcmljaW5nIiwib2xkIiwiN2IxMTI5NzNlYTgwZjliMSIsIjJlYTg1NTc4MjA0NWEzNDEiXV19.eAjK732116aECLF8ZzjQv5Cx4eIzm8m-ObJrMpP46lw"
+  },
+  "subjectCookie": {
+    "name": "ab_id",
+    "document": {
+      "id": "5f2b8c0e9a4d4713b6e1c07a3d59f824"
+    },
+    "signed": "eyJpZCI6IjVmMmI4YzBlOWE0ZDQ3MTNiNmUxYzA3YTNkNTlmODI0In0.3MTMw9YxmYRK3L8prhWusYuybT7BgLhIrMJqTKzo_HY",
+    "signedWithOldKey": "eyJpZCI6IjVmMmI4YzBlOWE0ZDQ3MTNiNmUxYzA3YTNkNTlmODI0In0.3HgaYsK_pxudOCkBvTDY40SkHT7UTxJA9Amn5zrhkT0"
   }
 }

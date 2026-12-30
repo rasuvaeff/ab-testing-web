@@ -32,16 +32,21 @@ $experiments->expose($assignment);
    `ReceiptCodec::encode()` through the form. `decode()` returns `null` for a changed
    or an old one: record nothing or use the current assignment, do not fail the order.
 4. The amount comes from the order, never from the request.
+5. `expose()` and `convert()` return `null` and record nothing for a visitor who did
+   not allow cookies, also when a receipt comes with the form. That is not an error.
+6. A page that depends on a variant must not be stored by a shared cache: send
+   `Cache-Control: private` or `no-store`. The middleware adds no cache headers.
 
 ## Middleware
 
 | Want | Do |
 |---|---|
+| Create the middleware | `new AbTestingMiddleware(abTesting: $abTesting, signer: $signer, …)`: the signer is required, it signs `ab_id` |
 | Change weights of a running test without moving people | `assignmentCookie: new AssignmentCookie($signer)`, or a store in the core |
 | Target by country, device, page | Implement `ContextProvider`; the package detects nothing itself |
 | The same variant on every device of a user | Implement `UserIdProvider`; run the middleware after authentication |
-| Keep what a guest saw after sign-in | `transferOnSignIn: true` |
-| Ask for consent | Implement `ConsentPolicy` |
+| Keep what a guest saw after sign-in | `transferOnSignIn: true`, a `TransferableAssignmentStore` in the core (a database) and no `AssignmentCookie` |
+| Ask for consent | Implement `ConsentPolicy`; it covers `Experiments`, not `AbTesting::convert()` in a worker |
 | Change the signing key | `new ValueSigner([$new, $old])`, drop `$old` after the cookie lifetime |
 
 ## A visitor gets a new variant on every page
@@ -53,9 +58,15 @@ $experiments->expose($assignment);
 | `Set-Cookie` is dropped by a cache or a proxy | Do not cache responses with `Set-Cookie` |
 | `reason` is `fallback_no_subject` | No consent, or the variant was chosen after the response had left |
 | The variant changes on sign-in only | That is the default: the user is another subject. See `transferOnSignIn` |
+| "Transfer on sign-in …" when the middleware is built | No shared `TransferableAssignmentStore` in the core, or an `AssignmentCookie` next to it: a cookie cannot keep the variants of a user |
+| A visitor who had `ab_id` gets a new one | The cookie has no valid signature: the key changed without keeping the old one, or the value was written by hand |
+| `convert()` returns `null` for a good receipt | The `ConsentPolicy` said no in this request |
 
 ## Never
 
 - An email or a phone as the user id: it goes into the events.
 - A key in the repository, or one key for the application and for this package.
-- Reading `ab_id` or `ab_variants` yourself: use `subjectId()` and `assign()`.
+- Reading or writing `ab_id` or `ab_variants` yourself: use `subjectId()` and `assign()`.
+- A receipt in a link people share: it is a bearer token, and every purchase through
+  the link counts for the visitor it was issued to. A form or a private link only.
+- A page with a variant in a CDN or another shared cache.

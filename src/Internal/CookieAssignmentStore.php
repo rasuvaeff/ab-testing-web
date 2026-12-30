@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Rasuvaeff\AbTesting\Web\Internal;
 
+use Rasuvaeff\AbTesting\AssignmentStore;
 use Rasuvaeff\AbTesting\StoredAssignment;
-use Rasuvaeff\AbTesting\TransferableAssignmentStore;
 use Rasuvaeff\AbTesting\Web\ValueSigner;
 
 /**
@@ -15,9 +15,14 @@ use Rasuvaeff\AbTesting\Web\ValueSigner;
  * Document: `{"s": fingerprint of the subject, "x": [[experiment, variant,
  * fingerprint of the salt, allocation id], …]}`, the oldest entry first.
  *
+ * Not a {@see \Rasuvaeff\AbTesting\TransferableAssignmentStore} on purpose: the
+ * cookie has room for one subject, and the next draw for another one replaces
+ * it. Variants handed to a user on sign-in would be gone with the first page
+ * seen as a guest.
+ *
  * @internal
  */
-final class CookieAssignmentStore implements TransferableAssignmentStore
+final class CookieAssignmentStore implements AssignmentStore
 {
     private const string PURPOSE = 'ab-testing.assignments.v1:';
 
@@ -64,18 +69,6 @@ final class CookieAssignmentStore implements TransferableAssignmentStore
     }
 
     /**
-     * The cookie has room for one subject, so it changes hands as a whole.
-     */
-    #[\Override]
-    public function transfer(string $from, string $to): void
-    {
-        if ($this->belongsTo($from)) {
-            $this->subject = $this->fingerprint($to);
-            $this->changed = true;
-        }
-    }
-
-    /**
      * New value of the cookie, null when nothing has changed.
      */
     public function value(): ?string
@@ -117,7 +110,7 @@ final class CookieAssignmentStore implements TransferableAssignmentStore
 
         /** @var mixed $entry */
         foreach ($document['x'] as $entry) {
-            if (!\is_array($entry) || \count(array_filter($entry, is_string(...))) !== 4 || !array_is_list($entry)) {
+            if (!\is_array($entry) || \count($entry) !== 4 || !array_is_list($entry) || array_filter($entry, is_string(...)) !== $entry) {
                 continue;
             }
 

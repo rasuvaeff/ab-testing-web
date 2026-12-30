@@ -87,18 +87,23 @@ final class Experiments
     /**
      * Records that the visitor saw the variant, once per request.
      *
-     * @return ?ExposureEvent null when nothing was recorded
+     * @return ?ExposureEvent null when nothing was recorded: there is no subject, or
+     *     the visitor did not allow it, see {@see ConsentPolicy}
      */
     public function expose(Assignment $assignment): ?ExposureEvent
     {
-        return $this->abTesting()->expose($assignment);
+        return $this->mayRecord($assignment->subjectId) ? $this->abTesting()->expose($assignment) : null;
     }
 
     /**
      * Records that the visitor reached a goal. The parameters are those of
      * {@see AbTesting::convert()}.
      *
-     * @return ?ConversionEvent null when there is nobody to record it for
+     * A receipt is recorded for the subject inside it, whoever presents it. Compare
+     * `$receipt->subjectId` with {@see subjectId()} first when that is not wanted.
+     *
+     * @return ?ConversionEvent null when nothing was recorded: there is no subject, or
+     *     the visitor did not allow it, see {@see ConsentPolicy}
      */
     public function convert(
         Assignment|ExposureEvent|AssignmentReceipt $source,
@@ -108,6 +113,10 @@ final class Experiments
         ?AssignmentContext $context = null,
         ?DateTimeImmutable $occurredAt = null,
     ): ?ConversionEvent {
+        if (!$this->mayRecord($source->subjectId)) {
+            return null;
+        }
+
         return $this->abTesting()->convert(
             source: $source,
             goal: $goal,
@@ -130,6 +139,17 @@ final class Experiments
     public function context(): AssignmentContext
     {
         return $this->visit->context();
+    }
+
+    /**
+     * Without consent nothing the browser brought is used, and that is more than
+     * the cookies: a receipt in a form or an assignment kept from an earlier
+     * request names a subject too. Only the signed-in user of this request is
+     * still known.
+     */
+    private function mayRecord(?string $subjectId): bool
+    {
+        return $this->visit->hasConsent() || $subjectId === $this->visit->subjectId();
     }
 
     private function abTesting(): AbTesting

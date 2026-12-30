@@ -54,6 +54,8 @@ COOKIE = {
     ],
 }
 
+VISITOR = {"id": "5f2b8c0e9a4d4713b6e1c07a3d59f824"}
+
 print(json.dumps({
     "keys": {"current": KEY, "old": OLD_KEY},
     "receipt": {
@@ -66,5 +68,11 @@ print(json.dumps({
         "subject": SUBJECT,
         "document": COOKIE,
         "signed": sign(KEY, "ab-testing.assignments.v1:ab_variants", compact(COOKIE, True)),
+    },
+    "subjectCookie": {
+        "name": "ab_id",
+        "document": VISITOR,
+        "signed": sign(KEY, "ab-testing.subject.v1:ab_id", compact(VISITOR, True)),
+        "signedWithOldKey": sign(OLD_KEY, "ab-testing.subject.v1:ab_id", compact(VISITOR, True)),
     },
 }, ensure_ascii=False, indent=2))

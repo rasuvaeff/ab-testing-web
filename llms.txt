@@ -1,7 +1,8 @@
 # ab-testing-web
 
-PSR-15 side of `rasuvaeff/ab-testing`: subject cookie, sticky variants in a signed
-cookie, consent, targeting context, signed receipts. PHP 8.3+. No framework.
+PSR-15 side of `rasuvaeff/ab-testing`: signed subject cookie, sticky variants in a
+signed cookie, consent, targeting context, signed receipts. PHP 8.3+, 64-bit. No
+framework.
 
 Install:
 
@@ -14,14 +15,20 @@ composer require rasuvaeff/ab-testing-web
 - Get everything from `Experiments::of($request)`; do not read the cookies yourself.
 - `assign()` records nothing; call `expose()` where the variant is shown. It records once per request.
 - Choose variants before the response leaves the middleware: a new visitor gets an id with that response or not at all.
-- No consent: a guest gets the fallback, `subjectId()` is `null`, `expose()` and `convert()` return `null`.
+- No consent: a guest gets the fallback, `subjectId()` is `null`, `expose()` and `convert()` return `null` and record nothing, for a receipt too. A signed-in user is known without cookies and still takes part.
+- `ConsentPolicy` is asked by `Experiments` only: `AbTesting::convert()` in a worker asks nobody, consent there is the application's matter.
+- A page that asks for no experiment gets no cookie. One exception: without consent the cookies the request brought are removed, on any page.
+- The middleware adds no cache headers: keep a response that depends on a variant out of shared caches (`Cache-Control: private` or `no-store`).
 - The middleware goes after authentication and routing when the providers use them.
 - Keys are at least 32 bytes. Rotate with `[$new, $old]`: the first signs, all are accepted.
 - `ReceiptCodec::decode()` returns `null` for a changed, foreign or old receipt: that is ordinary, not an error.
+- A receipt is a bearer token: whoever presents it converts for the subject inside it. Keep it in the order or a form, in a link only when the link is private, never in one people share. Comparing `$receipt->subjectId` with `subjectId()` is the application's choice.
+- `ab_id` is signed: an id the browser made up is ignored and the visitor gets a new one. Do not write the cookie yourself.
 - Amounts come from the order, never from the browser or the receipt.
 - Without HTTPS (local machine) pass `new CookieSettings(secure: false)`; otherwise every page meets a new visitor.
 - `UserIdProvider` returns an internal id, never an email or a phone.
-- `transferOnSignIn: true` needs a `UserIdProvider` and an `AssignmentCookie` or a `TransferableAssignmentStore` in the core.
+- `transferOnSignIn: true` needs a `UserIdProvider` and a `TransferableAssignmentStore` in the core, shared by all requests, and no `AssignmentCookie`: a cookie cannot keep the variants of a user. Anything else throws `InvalidArgumentException` when the middleware is built.
+- With an `AssignmentCookie` as the only storage a signed-in user gets the draw of the user id at every sign-in.
 
 ## API
 
@@ -39,12 +46,13 @@ $signer = new ValueSigner([$key]);          // list of keys, the first one signs
 
 $middleware = new AbTestingMiddleware(
     abTesting: $abTesting,                  // Rasuvaeff\AbTesting\AbTesting
+    signer: $signer,                        // signs the subject cookie
     assignmentCookie: new AssignmentCookie($signer, name: 'ab_variants'), // null: the store of the core, if any
     cookies: new CookieSettings(secure: true, sameSite: SameSite::Lax, maxAge: 31_536_000, domain: null, path: '/'),
     context: $contextProvider,              // ?ContextProvider
     userId: $userIdProvider,                // ?UserIdProvider
     consent: $consentPolicy,                // ?ConsentPolicy
-    transferOnSignIn: false,
+    transferOnSignIn: false,                // true: a TransferableAssignmentStore in the core, no AssignmentCookie
     subjectCookieName: 'ab_id',
 );
 
@@ -52,13 +60,13 @@ $experiments = Experiments::of($request);   // LogicException without the middle
 $assignment = $experiments->assign('checkout');        // UnknownExperimentException
 $assignment = $experiments->tryAssign('checkout');     // null instead
 $assignment->is('green');
-$exposure = $experiments->expose($assignment);         // ?ExposureEvent
-$experiments->convert($exposure ?? $assignment, 'signup');
+$exposure = $experiments->expose($assignment);         // ?ExposureEvent, null without a subject or consent
+$experiments->convert($exposure ?? $assignment, 'signup'); // ?ConversionEvent, null likewise
 $experiments->subjectId();                             // ?string
 $experiments->context();                               // AssignmentContext
 
 $codec = new ReceiptCodec($signer, maxAge: 2_592_000); // seconds since the exposure
-$token = $codec->encode($exposure->receipt());         // safe in a form, a URL, a cookie
+$token = $codec->encode($exposure->receipt());         // URL-safe text; a bearer token, see the rules
 $receipt = $codec->decode($token);                     // ?AssignmentReceipt
 $abTesting->convert($receipt, 'purchase', key: 'order-1', value: new ConversionValue(1999, 'EUR'), occurredAt: $paidAt);
 ```

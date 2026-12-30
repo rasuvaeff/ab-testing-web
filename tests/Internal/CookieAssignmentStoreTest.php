@@ -6,6 +6,7 @@ namespace Rasuvaeff\AbTesting\Web\Tests\Internal;
 
 use InvalidArgumentException;
 use Rasuvaeff\AbTesting\StoredAssignment;
+use Rasuvaeff\AbTesting\TransferableAssignmentStore;
 use Rasuvaeff\AbTesting\Web\AssignmentCookie;
 use Rasuvaeff\AbTesting\Web\Internal\CookieAssignmentStore;
 use Rasuvaeff\AbTesting\Web\Internal\CookieName;
@@ -83,32 +84,14 @@ final class CookieAssignmentStoreTest
         Assert::null($next->get('pricing', 'user-2'));
     }
 
-    public function changesHandsAsAWhole(): void
+    /**
+     * It has room for one subject: what it handed to a user on sign-in would be
+     * gone with the next page seen as a guest. The middleware refuses the transfer
+     * for a store that is not transferable.
+     */
+    public function cannotHandVariantsToAnotherSubject(): void
     {
-        $store = $this->open($this->written(['checkout' => 'green'], 'visitor'));
-        $store->transfer('visitor', 'user-1');
-        $next = $this->open($store->value());
-
-        Assert::same($next->get('checkout', 'user-1')?->variant, 'green');
-        Assert::null($next->get('checkout', 'visitor'));
-    }
-
-    public function doesNotChangeHandsForAStranger(): void
-    {
-        $store = $this->open($this->written(['checkout' => 'green'], 'user-1'));
-        $store->transfer('visitor', 'user-2');
-
-        Assert::null($store->get('checkout', 'user-2'));
-        Assert::same($store->get('checkout', 'user-1')?->variant, 'green');
-        Assert::null($store->value());
-    }
-
-    public function transferToNobodyOutOfAnEmptyCookieChangesNothing(): void
-    {
-        $store = $this->open(null);
-        $store->transfer('visitor', 'user-1');
-
-        Assert::null($store->value());
+        Assert::false($this->open(null) instanceof TransferableAssignmentStore);
     }
 
     #[DataProvider('foreignProvider')]
@@ -141,6 +124,10 @@ final class CookieAssignmentStoreTest
         yield 'entry too short' => [$sign(['s' => $subject, 'x' => [['checkout', 'green', 'salt']]])];
         yield 'entry too long' => [$sign(['s' => $subject, 'x' => [[...$entry, 'more']]])];
         yield 'entry with a number' => [$sign(['s' => $subject, 'x' => [['checkout', 'green', 'salt', 7]]])];
+        yield 'entry with a number after the four' => [$sign(['s' => $subject, 'x' => [[...$entry, 7]]])];
+        yield 'entry with a number among five' => [$sign(['s' => $subject, 'x' => [['checkout', 7, 'green', 'salt', 'allocation']]])];
+        yield 'entry with a list' => [$sign(['s' => $subject, 'x' => [['checkout', ['green'], 'salt', 'allocation']]])];
+        yield 'entry with null' => [$sign(['s' => $subject, 'x' => [['checkout', 'green', null, 'allocation']]])];
         yield 'entry as a map' => [$sign(['s' => $subject, 'x' => [['e' => 'checkout', 'v' => 'green', 's' => 'salt', 'a' => 'b']]])];
     }
 

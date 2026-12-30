@@ -14,7 +14,8 @@ use Rasuvaeff\AbTesting\Web\Internal\CookieName;
  *
  * The cookie holds about forty experiments, the oldest give way to new ones, and
  * belongs to one subject: someone else who signs in on the same browser does not
- * inherit it.
+ * inherit it. For the same reason it cannot hand the variants of a guest to the
+ * user who signs in: `transferOnSignIn` needs a store shared by all requests.
  *
  * @api
  */

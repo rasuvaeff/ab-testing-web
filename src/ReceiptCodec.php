@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Rasuvaeff\AbTesting\Web;
 
+use Exception;
 use InvalidArgumentException;
 use Psr\Clock\ClockInterface;
 use Rasuvaeff\AbTesting\Event\AssignmentReceipt;
 use Rasuvaeff\AbTesting\SystemClock;
 
 /**
- * Turns the receipt of an exposure into a signed text and back: put it into a
- * form, a link or next to the order, and pass the decoded receipt to
+ * Turns the receipt of an exposure into a signed text and back: keep it next
+ * to the order or put it into a form, and pass the decoded receipt to
  * `convert()` when the goal is reached.
+ *
+ * The text is a bearer token: whoever presents it converts for the subject
+ * inside it. In a link it belongs only where the link is private to the
+ * visitor, never in one people share.
  *
  * @api
  */
@@ -53,6 +58,8 @@ final readonly class ReceiptCodec
      * Null when the text is not a receipt signed by one of the keys, or is too
      * old. That is an ordinary answer, not an error: a visitor may come back to
      * an old page. Fall back to the current assignment or record nothing.
+     *
+     * A receipt that is accepted says what its subject saw, not who brought it.
      */
     public function decode(string $signed): ?AssignmentReceipt
     {
@@ -62,9 +69,11 @@ final readonly class ReceiptCodec
             return null;
         }
 
+        // the signature says who wrote the document, not what is in it: whatever
+        // a receipt cannot be made of is no receipt, and never an error
         try {
             $receipt = AssignmentReceipt::fromArray((array) json_decode($document, associative: true));
-        } catch (InvalidArgumentException) {
+        } catch (Exception) {
             return null;
         }
 

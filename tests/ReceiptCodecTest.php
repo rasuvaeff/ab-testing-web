@@ -102,10 +102,34 @@ final class ReceiptCodecTest
 
     public static function documentProvider(): iterable
     {
+        $receipt = [
+            'a' => '0f236977b38e5489', 'at' => 1767225599999, 'e' => 'checkout', 'id' => 'event-1',
+            'r' => 'assigned', 's' => 'subject-1', 'src' => 'computed', 'v' => 'green',
+        ];
+        $with = static fn(array $fields): string => json_encode($fields + $receipt, JSON_THROW_ON_ERROR);
+
         yield 'not JSON' => ['{'];
         yield 'null' => ['null'];
         yield 'a string' => ['"receipt"'];
         yield 'an empty object' => ['{}'];
+        yield 'nested deeper than a parser goes' => [str_repeat('[', 600) . str_repeat(']', 600)];
+        // what the core says to each of these is its own matter; here it is no receipt
+        yield 'a time in microseconds' => [$with(['at' => 1767225599999000])];
+        yield 'a time in the year 10000' => [$with(['at' => 253402300800000])];
+        yield 'a time no calendar has' => [$with(['at' => PHP_INT_MAX])];
+        yield 'a time as a text' => [$with(['at' => '1767225599999'])];
+        yield 'a reason nobody gives' => [$with(['r' => 'whatever'])];
+        yield 'a subject longer than an id' => [$with(['s' => str_repeat('s', 191)])];
+    }
+
+    public function takesAReceiptWithAFieldItDoesNotKnow(): void
+    {
+        $signed = (new ValueSigner([self::KEY]))->sign(
+            'ab-testing.receipt.v1',
+            json_encode($this->receipt->toArray() + ['x' => 1], JSON_THROW_ON_ERROR),
+        );
+
+        Assert::equals($this->codec()->decode($signed), $this->receipt);
     }
 
     public function refusesAValueSignedForSomethingElse(): void

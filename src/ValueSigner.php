@@ -8,9 +8,9 @@ use InvalidArgumentException;
 use SensitiveParameter;
 
 /**
- * Signs what leaves the server and comes back: receipts and the assignment
- * cookie (HMAC-SHA256, docs/contract-v1.md of `ab-testing`, section 9). The
- * value is signed, not encrypted: anyone can read it.
+ * Signs what leaves the server and comes back: receipts and both cookies
+ * (HMAC-SHA256, docs/contract-v1.md of `ab-testing`, section 9). The value is
+ * signed, not encrypted: anyone can read it.
  *
  * To change the key put the new one first and keep the old one until what it
  * has signed expires: the first key signs, all of them are accepted.

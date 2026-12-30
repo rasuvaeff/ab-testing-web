@@ -68,6 +68,7 @@ $signer = new ValueSigner([random_bytes(32)]); // yours is constant and comes fr
 $receipts = new ReceiptCodec($signer);
 $middleware = new AbTestingMiddleware(
     abTesting: $abTesting,
+    signer: $signer,
     assignmentCookie: new AssignmentCookie($signer),
     context: $visitor,
     consent: $visitor,

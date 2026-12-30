@@ -64,7 +64,7 @@ final class Experiments
      * @throws \Rasuvaeff\AbTesting\Exception\UnknownExperimentException {@see tryAssign()} returns null instead
      * @throws \Rasuvaeff\AbTesting\Exception\UnknownVariantException when the forced variant does not exist
      */
-    public function assign(string $experiment, ?string $forcedVariant = null, ?AssignmentContext $context = null): Assignment
+    public function assign(string $experiment, ?AssignmentContext $context = null, ?string $forcedVariant = null): Assignment
     {
         return $this->abTesting()->assign(
             $experiment,
@@ -77,10 +77,10 @@ final class Experiments
     /**
      * The same, but null when there is no such experiment: a page may outlive it.
      */
-    public function tryAssign(string $experiment, ?string $forcedVariant = null, ?AssignmentContext $context = null): ?Assignment
+    public function tryAssign(string $experiment, ?AssignmentContext $context = null, ?string $forcedVariant = null): ?Assignment
     {
         return $this->abTesting()->experiments()->has($experiment)
-            ? $this->assign($experiment, $forcedVariant, $context)
+            ? $this->assign($experiment, $context, $forcedVariant)
             : null;
     }
 

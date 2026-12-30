@@ -67,7 +67,7 @@ $experiments->expose($assignment);
 | Метод | Ответ |
 |---|---|
 | `Experiments::of($request)` | Объект этого запроса. Без middleware бросает `LogicException` |
-| `assign($experiment, $forcedVariant, $context)` | Вариант. Бросает `UnknownExperimentException` |
+| `assign($experiment, $context, $forcedVariant)` | Вариант. Бросает `UnknownExperimentException` |
 | `tryAssign(...)` | То же или `null`, когда такого эксперимента нет |
 | `expose($assignment)` | Записывает показ, один раз за запрос. `null`, когда ничего не записано: нет субъекта или нет согласия |
 | `convert($source, $goal, $key, $value, $context, $occurredAt)` | Записывает конверсию. `null`, когда ничего не записано, как выше |

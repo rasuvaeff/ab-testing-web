@@ -66,7 +66,7 @@ removed, whatever the page (see [Consent](#consent)).
 | Method | Answer |
 |---|---|
 | `Experiments::of($request)` | The object of this request. Throws `LogicException` without the middleware |
-| `assign($experiment, $forcedVariant, $context)` | The variant. Throws `UnknownExperimentException` |
+| `assign($experiment, $context, $forcedVariant)` | The variant. Throws `UnknownExperimentException` |
 | `tryAssign(...)` | The same, or `null` when there is no such experiment |
 | `expose($assignment)` | Records the exposure, once per request. `null` when nothing was recorded: no subject, or no consent |
 | `convert($source, $goal, $key, $value, $context, $occurredAt)` | Records a conversion. `null` when nothing was recorded, as above |

@@ -581,9 +581,9 @@ final class AbTestingMiddlewareTest
             new AbTestingMiddleware($this->abTesting(), $this->signer()),
             static fn(Experiments $experiments): array => [
                 $experiments->assign('checkout', forcedVariant: 'green')->variant,
-                $experiments->assign('checkout', 'control')->variant,
+                $experiments->assign('checkout', null, 'control')->variant,
                 $experiments->tryAssign('checkout', forcedVariant: 'green')?->variant,
-                $experiments->tryAssign('checkout', 'control')?->variant,
+                $experiments->tryAssign('checkout', null, 'control')?->variant,
             ],
         );
 

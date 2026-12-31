@@ -20,7 +20,7 @@ database.
 ## Requirements
 
 - PHP 8.3 – 8.6, 64-bit
-- `rasuvaeff/ab-testing` ^0.1
+- `rasuvaeff/ab-testing` ^0.2
 - a PSR-7 implementation and a PSR-15 dispatcher
 
 ## Installation

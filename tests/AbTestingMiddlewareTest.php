@@ -312,6 +312,47 @@ final class AbTestingMiddlewareTest
         }
     }
 
+    /**
+     * The slot of a `share` rule is of the subject id. A guest who signs in may change
+     * experiments, the variant handed over included, yet is never in both.
+     */
+    public function twoExperimentsWithOneSaltNeverMeetAroundASignIn(): void
+    {
+        $share = static fn(int $from, int $to): array => [
+            'variants' => ['control' => 50, 'new' => 50],
+            'fallbackVariant' => 'control',
+            'targeting' => ['type' => 'share', 'salt' => 'page', 'from' => $from, 'to' => $to],
+        ];
+        $this->definitions->definitions = ['price' => $share(0, 5000), 'button' => $share(5000, 10_000)];
+        $middleware = $this->withTransfer(new InMemoryAssignmentStore());
+        $in = static function (Experiments $experiments): array {
+            $in = [];
+
+            foreach (['price', 'button'] as $name) {
+                if ($experiments->assign($name)->reason === DecisionReason::Assigned) {
+                    $in[] = $name;
+                }
+            }
+
+            return $in;
+        };
+        $changed = 0;
+
+        for ($number = 0; $number < 40; ++$number) {
+            $browser = new Browser();
+            $guest = $browser->open($middleware, $in);
+            $user = $browser->open($middleware, $in, ['X-User' => 'user-' . $number]);
+
+            Assert::count($guest, 1);
+            Assert::count($user, 1);
+            // the same user on another device
+            Assert::same((new Browser())->open($middleware, $in, ['X-User' => 'user-' . $number]), $user);
+            $changed += (int) ($guest !== $user);
+        }
+
+        Assert::true($changed > 0 && $changed < 40, sprintf('%d of 40 changed the experiment', $changed));
+    }
+
     public function signingInWithoutTransferDrawsAgainAndKeepsTheVisitorId(): void
     {
         $browser = new Browser();
